@@ -1,0 +1,37 @@
+name: Dependency security
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  dependency-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MYSQL_TEST_URL: ''
+      MONGOMS_VERSION: '8.3.16'
+      MONGOMS_DOWNLOAD_MIRROR: 'https://fastdl.mongodb.org'
+      MONGOMS_MD5_CHECK: 'true'
+      MONGOMS_STRICT_SSL: 'true'
+      MONGOMS_PREFER_GLOBAL_PATH: 'false'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=low
+      - run: npm run check
+      - name: Download verified temporary MongoDB test binary
+        run: >-
+          node -e "const {MongoBinary}=require('mongodb-memory-server');
+          MongoBinary.getPath({downloadDir:require('node:path').resolve('data/mongodb-binaries'),version:'8.3.16',checkMD5:true})
+          .then(p=>console.log('MongoDB test binary:',p)).catch(e=>{console.error(e);process.exitCode=1})"
+      - name: Run synthetic tests without external database
+        env:
+          MONGOMS_RUNTIME_DOWNLOAD: 'false'
+        run: npm test -- --test-isolation=none --test-concurrency=1
